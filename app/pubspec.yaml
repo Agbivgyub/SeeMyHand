@@ -4,7 +4,7 @@ publish_to: "none"
 version: 0.1.0+1
 
 environment:
-  sdk: ">=3.3.0 <4.0.0"
+  sdk: ">=3.12.0 <4.0.0"
 
 dependencies:
   flutter:
@@ -13,9 +13,11 @@ dependencies:
   # Камера для потока кадров
   camera: ^0.11.0
 
-  # Распознавание рук (MediaPipe Hand Landmarker, Android/iOS)
-  # https://pub.dev/packages/google_mediapipe
-  google_mediapipe: ^0.7.5
+  # Распознавание рук: MediaPipe Hand Landmarker через JNI-мост (Android).
+  # https://pub.dev/packages/hand_landmarker
+  # Примечание: пакет помечен discontinued; в v0.2 планируется миграция
+  # на официальный mediapipe_vision. Модель bundled — assets не нужны.
+  hand_landmarker: ^3.1.1
 
   # Сетевое взаимодействие с сервером на ПК
   web_socket_channel: ^3.0.1
@@ -35,5 +37,3 @@ dev_dependencies:
 
 flutter:
   uses-material-design: true
-  assets:
-    - assets/hand_landmarker.task
