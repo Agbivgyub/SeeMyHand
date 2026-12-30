@@ -1,0 +1,7 @@
+__pycache__/
+*.pyc
+app/.dart_tool/
+app/build/
+app/.flutter-plugins*
+app/pubspec.lock
+app/assets/*.task
