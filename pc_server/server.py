@@ -25,6 +25,7 @@ Gesture Remote — сервер для ПК.
 
 import argparse
 import asyncio
+import errno
 import json
 import logging
 import os
@@ -297,13 +298,27 @@ async def main():
     ap.add_argument("--host", default="0.0.0.0")
     ap.add_argument("--port", type=int, default=8765)
     args = ap.parse_args()
-    log.info("Gesture Remote сервер: ws://%s:%d  (ОС: %s)", args.host, args.port, SYSTEM)
     if not MYMUSIC_URL:
         log.info("MYMUSIC_URL не задан — управление через системные медиа-клавиши "
                  "(MyMusic их тоже слушает). Для прямого API: export MYMUSIC_URL=http://127.0.0.1:37539")
-    async with websockets.serve(ws_handler, args.host, args.port):
-        await asyncio.Future()
+    try:
+        async with websockets.serve(ws_handler, args.host, args.port):
+            log.info("Gesture Remote сервер запущен: ws://%s:%d  (ОС: %s)",
+                     args.host, args.port, SYSTEM)
+            await asyncio.Future()
+    except OSError as e:
+        if getattr(e, "errno", None) in (errno.EADDRINUSE, errno.EACCES):
+            log.error("Порт %d уже занят или недоступен (%s).", args.port, e)
+            log.error("Вероятно, предыдущий экземпляр сервера ещё работает. Проверьте:")
+            log.error("  ss -tlnp | grep %d      # найти процесс на порту", args.port)
+            log.error("  pkill -f 'python.*server.py'   # остановить старый сервер")
+            log.error("Или запустите на другом порту: python server.py --port 8766")
+            sys.exit(1)
+        raise
 
 
 if __name__ == "__main__":
-    asyncio.run(main())
+    try:
+        asyncio.run(main())
+    except KeyboardInterrupt:
+        print("\nСервер остановлен.")
