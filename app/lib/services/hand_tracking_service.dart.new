@@ -1,0 +1,131 @@
+import 'dart:async';
+import 'dart:math' as math;
+
+import 'package:camera/camera.dart';
+import 'package:flutter/foundation.dart';
+import 'package:hand_landmarker/hand_landmarker.dart';
+
+import 'gesture_classifier.dart';
+
+/// Обёртка над MediaPipe HandLandmarker (пакет hand_landmarker, JNI-мост).
+///
+/// Подаём кадры из камеры (YUV), получаем Stream с 21 точкой кисти,
+/// отдаём наверх распознанный жест и сырые landmarks (для скелета).
+class HandTrackingService extends ChangeNotifier {
+  final GestureClassifier _classifier = GestureClassifier();
+
+  HandLandmarkerPlugin? _plugin;
+  StreamSubscription<List<Hand>>? _sub;
+  bool get isReady => _plugin != null;
+
+  String? currentGesture;
+  List<Point3>? lastLandmarks;
+  double fps = 0;
+
+  int _frameCount = 0;
+  Stopwatch? _fpsWatch;
+
+  /// Инициализация нативного landmarker. Модель bundled в плагине —
+  /// скачивать .task вручную не нужно.
+  Future<void> init({int numHands = 1}) async {
+    if (_plugin != null) return;
+    try {
+      _plugin = HandLandmarkerPlugin.create(
+        numHands: numHands,
+        minHandDetectionConfidence: 0.6,
+        delegate: HandLandmarkerDelegate.gpu,
+      );
+      _sub = _plugin!.landmarkStream.listen(_onHands,
+          onError: (e) => debugPrint('landmarkStream error: $e'));
+      _fpsWatch = Stopwatch()..start();
+    } catch (e) {
+      // Без камеры/нативной библиотеки (эмулятор без GPU, тесты) —
+      // тихо деградируем: приложение остаётся работоспособным,
+      // жесты можно слать кнопками.
+      debugPrint('HandTrackingService.init failed: $e');
+      _plugin = null;
+    }
+    notifyListeners();
+  }
+
+  void _onHands(List<Hand> hands) {
+    if (hands.isEmpty) {
+      lastLandmarks = null;
+      currentGesture = null;
+      notifyListeners();
+      return;
+    }
+    final points = hands.first.landmarks
+        .map((p) => Point3(p.x, p.y, p.z))
+        .toList(growable: false);
+    lastLandmarks = points;
+    currentGesture = _classifier.classify(points);
+    _countFrame();
+    notifyListeners();
+  }
+
+  /// Пропустить кадр через нативный конвейер (fire-and-forget).
+  void processFrame(CameraImage image, int sensorOrientation) {
+    final p = _plugin;
+    if (p == null) return;
+    try {
+      p.processFrame(image, sensorOrientation);
+    } catch (e) {
+      debugPrint('processFrame error: $e');
+    }
+  }
+
+  /// Текущий распознанный жест (уже стабилизирован потоком + debounce в UI).
+  String? get gesture => currentGesture;
+
+  int _holdCounter = 0;
+  DateTime? _lastSent;
+
+  /// Стабилизация: жест должен держаться N кадров подряд, затем cooldown.
+  /// Возвращает id жеста, если его пора отправить, иначе null.
+  String? stabilize(String? gestureId,
+      {required int holdFrames, required int cooldownMs}) {
+    if (gestureId == null) return null;
+    final now = DateTime.now();
+    if (gestureId != currentGesture) {
+      _holdCounter = 0;
+      return null;
+    }
+    _holdCounter++;
+    if (_holdCounter < holdFrames) return null;
+    if (_lastSent != null &&
+        now.difference(_lastSent!).inMilliseconds < cooldownMs) {
+      return null;
+    }
+    _lastSent = now;
+    _holdCounter = 0;
+    return gestureId;
+  }
+
+  void _countFrame() {
+    _frameCount++;
+    final w = _fpsWatch;
+    if (w != null && w.elapsedMilliseconds > 1000) {
+      fps = _frameCount * 1000 / w.elapsedMilliseconds;
+      _frameCount = 0;
+      w.reset();
+    }
+  }
+
+  /// Угол в плоскости экрана между тремя точками (для отладки эвристик).
+  static double angleXY(Point3 a, Point3 b, Point3 c) {
+    final v1x = a.x - b.x, v1y = a.y - b.y;
+    final v2x = c.x - b.x, v2y = c.y - b.y;
+    final dot = v1x * v2x + v1y * v2y;
+    final m = math.sqrt(v1x * v1x + v1y * v1y) * math.sqrt(v2x * v2x + v2y * v2y);
+    if (m == 0) return 0;
+    return math.acos((dot / m).clamp(-1.0, 1.0));
+  }
+
+  @override
+  void dispose() {
+    _sub?.cancel();
+    _plugin?.dispose();
+    super.dispose();
+  }
+}

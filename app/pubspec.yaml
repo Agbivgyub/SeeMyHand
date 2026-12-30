@@ -1,0 +1,39 @@
+name: gesture_remote
+description: "Управление медиаплеером на ПК (MyMusic) жестами руки через камеру телефона. Тестовая версия."
+publish_to: "none"
+version: 0.1.0+1
+
+environment:
+  sdk: ">=3.12.0 <4.0.0"
+
+dependencies:
+  flutter:
+    sdk: flutter
+
+  # Камера для потока кадров
+  camera: ^0.11.0
+
+  # Распознавание рук: MediaPipe Hand Landmarker через JNI-мост (Android).
+  # https://pub.dev/packages/hand_landmarker
+  # Примечание: пакет помечен discontinued; в v0.2 планируется миграция
+  # на официальный mediapipe_vision. Модель bundled — assets не нужны.
+  hand_landmarker: ^3.1.1
+
+  # Сетевое взаимодействие с сервером на ПК
+  web_socket_channel: ^3.0.1
+
+  # Настройки (IP/порт ПК) + состояние
+  shared_preferences: ^2.3.2
+  provider: ^6.1.2
+
+  # Обратная связь и разрешения
+  vibration: ^2.0.0
+  permission_handler: ^11.3.1
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^4.0.0
+
+flutter:
+  uses-material-design: true
